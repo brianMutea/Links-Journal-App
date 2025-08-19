@@ -1,256 +1,266 @@
-# BioLink App
+# Link-Journal App
 
-A complete Linktree clone built with modern web technologies. Create your personalized biolink page with custom links, collections, themes, and more.
+Welcome to Link-Journal, a social, link-first journal where people curate the best things they find on the internet into followable journals (collections). This application is built with Next.js, Supabase, Tailwind CSS, and Shadcn/ui, with TypeScript for type safety.
 
-## 🚀 Features
+## Features (MVP)
 
-### Authentication & User Management
+- **Authentication:** Email/password and Google OAuth via Supabase Auth.
+- **User Profiles:** Customizable public profiles with display name, handle, avatar, bio, and location.
+- **Journal Management:** Create, edit, and view themed collections of links.
+- **Link Posting:** Add links with automatic metadata fetching (title, description, image) and optional curator notes and tags.
+- **Safe Browsing:** Integration with Google Safe Browsing API to check for malicious URLs.
+- **Feed:** A personalized feed of new link entries from followed journals/curators.
+- **Discovery:** Explore trending links and top journals by category.
+- **Engagement:** Like and save link entries.
+- **Reporting:** Report inappropriate content (links/journals).
 
-- ✅ Email authentication (signup/login) with clean username generation
-- ✅ Google OAuth integration
-- ✅ Automatic profile creation with email-based usernames
-- ✅ Beautiful 50/50 split login/signup pages with Linktree-style design
-- ✅ Protected dashboard routes
+## Tech Stack
 
-### Link Management
+- **Frontend:** Next.js 14 (App Router), React, TypeScript
+- **Styling:** Tailwind CSS, Shadcn/ui
+- **Backend, Database, Auth, Storage:** Supabase (PostgreSQL)
+- **Metadata Fetching:** `open-graph-scraper` (used in Supabase Edge Function)
+- **Safe Browsing:** Google Safe Browsing API v4
+- **Deployment:** Vercel (for Next.js), Supabase (for backend)
 
-- ✅ Add, edit, and delete custom links
-- ✅ Drag-and-drop reordering of links
-- ✅ Link click tracking and analytics
-- ✅ Collections for organizing links into groups
-- ✅ Move links between collections with drag-and-drop
-- ✅ Ungroup functionality for collection links
+## Setup and Installation
 
-### Profile Customization
+Follow these steps to get your Link-Journal app up and running locally.
 
-- ✅ Profile image upload with Supabase storage
-- ✅ Custom bio and username editing
-- ✅ Multiple theme options (Blue, Green, Purple, Pink, Orange)
-- ✅ Real-time preview panel with mobile-first design
-- ✅ Public profile pages at `/{username}`
+### 1. Clone the Repository
 
-### User Experience
+```bash
+git clone <your-repo-url>
+cd link-journal
+```
 
-- ✅ Fully responsive mobile-first design
-- ✅ Phone-like preview panel matching Linktree aesthetics
-- ✅ Dropdown profile menu with settings integration
-- ✅ Modal overlays with backdrop blur effects
-- ✅ Intuitive drag-and-drop interface with proper drop zones
+### 2. Install Dependencies
 
-## 🛠️ Tech Stack
+```bash
+pnpm install # or npm install or yarn install
+```
 
-### Frontend
+### 3. Set up Supabase Project
 
-- **Next.js 15** - React framework with App Router
-- **TypeScript** - Type-safe development
-- **Tailwind CSS** - Utility-first CSS framework
-- **@dnd-kit** - Modern drag-and-drop library
-- **Lucide React** - Beautiful icon library
+If you don't have a Supabase project, create one at [Supabase](https://supabase.com/).
 
-### Backend & Database
+#### a. Get Supabase Credentials
 
-- **Supabase** - Backend-as-a-Service
-  - PostgreSQL database with Row Level Security (RLS)
-  - Authentication with email and OAuth providers
-  - File storage for profile images
-  - Real-time subscriptions
+From your Supabase project dashboard, navigate to `Project Settings > API` to find your:
 
-### Key Libraries
+- `Project URL` (e.g., `https://abcdefg.supabase.co`)
+- `anon public` key
+- `service_role` key (found under `Project Settings > API Keys`)
 
-- **@supabase/supabase-js** - Supabase client
-- **@supabase/ssr** - Server-side rendering support
-- **clsx** - Conditional className utility
-- **tailwind-merge** - Tailwind class merging
+#### b. Configure Environment Variables
 
-## 📁 Project Structure
+Create a `.env.local` file in the root of your project and add the following:
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=YOUR_SUPABASE_URL
+NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
+
+GOOGLE_SAFE_BROWSING_API_KEY=YOUR_GOOGLE_SAFE_BROWSING_API_KEY
+
+# Supabase Edge Function Environment Variables (for process-new-entry function)
+SUPABASE_URL=YOUR_SUPABASE_URL
+SUPABASE_SERVICE_ROLE_KEY=YOUR_SUPABASE_SERVICE_ROLE_KEY
+```
+
+Replace the placeholder values with your actual Supabase and Google Safe Browsing API keys.
+
+#### c. Database Schema
+
+Apply the database schema and RLS policies to your Supabase PostgreSQL database. You can do this by navigating to the `SQL Editor` in your Supabase dashboard and running the SQL from `supabase/migrations/rls_policies.sql`.
+
+**`supabase/migrations/rls_policies.sql`:**
+
+```sql
+-- Enable Row Level Security (RLS) on tables
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE journals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE canonical_links ENABLE ROW LEVEL SECURITY;
+ALTER TABLE entries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE follow_user ENABLE ROW LEVEL SECURITY;
+ALTER TABLE follow_journal ENABLE ROW LEVEL SECURITY;
+ALTER TABLE likes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE saves ENABLE ROW LEVEL SECURITY;
+ALTER TABLE reports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE trend_scores ENABLE ROW LEVEL SECURITY;
+
+-- RLS Policies for 'users' table
+CREATE POLICY "Users can view their own profile." ON users FOR SELECT USING (auth.uid() = id);
+CREATE POLICY "Users can update their own profile." ON users FOR UPDATE USING (auth.uid() = id);
+CREATE POLICY "Users can insert their own profile." ON users FOR INSERT WITH CHECK (auth.uid() = id);
+
+-- RLS Policies for 'journals' table
+CREATE POLICY "Authenticated users can view all public journals." ON journals FOR SELECT USING (visibility = 'public');
+CREATE POLICY "Users can view their own journals." ON journals FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can create journals." ON journals FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can update their own journals." ON journals FOR UPDATE USING (auth.uid() = user_id);
+CREATE POLICY "Users can delete their own journals." ON journals FOR DELETE USING (auth.uid() = user_id);
+
+-- RLS Policies for 'canonical_links' table
+-- Canonical links are public data, anyone can read, but only authenticated users can insert (via entry creation)
+CREATE POLICY "Authenticated users can read canonical links." ON canonical_links FOR SELECT USING (true);
+CREATE POLICY "Authenticated users can insert canonical links." ON canonical_links FOR INSERT WITH CHECK (true); -- Managed by backend/edge function
+
+-- RLS Policies for 'entries' table
+CREATE POLICY "Authenticated users can view entries from public journals." ON entries FOR SELECT USING (
+  EXISTS (SELECT 1 FROM journals WHERE journals.id = entries.journal_id AND journals.visibility = 'public')
+);
+CREATE POLICY "Users can view entries from their own journals." ON entries FOR SELECT USING (
+  EXISTS (SELECT 1 FROM journals WHERE journals.id = entries.journal_id AND journals.user_id = auth.uid())
+);
+CREATE POLICY "Users can create entries in their own journals." ON entries FOR INSERT WITH CHECK (
+  EXISTS (SELECT 1 FROM journals WHERE journals.id = entries.journal_id AND journals.user_id = auth.uid())
+);
+CREATE POLICY "Users can update their own entries." ON entries FOR UPDATE USING (
+  EXISTS (SELECT 1 FROM journals WHERE journals.id = entries.journal_id AND journals.user_id = auth.uid())
+);
+CREATE POLICY "Users can delete their own entries." ON entries FOR DELETE USING (
+  EXISTS (SELECT 1 FROM journals WHERE journals.id = entries.journal_id AND journals.user_id = auth.uid())
+);
+
+-- RLS Policies for 'follow_user' table
+CREATE POLICY "Authenticated users can follow/unfollow users." ON follow_user FOR INSERT WITH CHECK (auth.uid() = follower_id);
+CREATE POLICY "Authenticated users can unfollow users." ON follow_user FOR DELETE USING (auth.uid() = follower_id);
+CREATE POLICY "Authenticated users can view follow relationships." ON follow_user FOR SELECT USING (true);
+
+-- RLS Policies for 'follow_journal' table
+CREATE POLICY "Authenticated users can follow/unfollow journals." ON follow_journal FOR INSERT WITH CHECK (auth.uid() = follower_id);
+CREATE POLICY "Authenticated users can unfollow journals." ON follow_journal FOR DELETE USING (auth.uid() = follower_id);
+CREATE POLICY "Authenticated users can view journal follow relationships." ON follow_journal FOR SELECT USING (true);
+
+-- RLS Policies for 'likes' table
+CREATE POLICY "Authenticated users can like entries." ON likes FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Authenticated users can unlike entries." ON likes FOR DELETE USING (auth.uid() = user_id);
+CREATE POLICY "Authenticated users can view likes." ON likes FOR SELECT USING (true);
+
+-- RLS Policies for 'saves' table
+CREATE POLICY "Authenticated users can save entries." ON saves FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Authenticated users can unsave entries." ON saves FOR DELETE USING (auth.uid() = user_id);
+CREATE POLICY "Users can view their own saved entries." ON saves FOR SELECT USING (auth.uid() = user_id);
+
+-- RLS Policies for 'reports' table
+CREATE POLICY "Authenticated users can create reports." ON reports FOR INSERT WITH CHECK (auth.uid() = user_id);
+-- Admin only for viewing/updating/deleting reports (not covered by RLS, handled by backend logic)
+
+-- RLS Policies for 'trend_scores' table
+-- Trend scores are public data, anyone can read, but only backend/edge function can update
+CREATE POLICY "Authenticated users can read trend scores." ON trend_scores FOR SELECT USING (true);
+```
+
+#### d. Set up Supabase Storage Buckets
+
+In your Supabase dashboard, navigate to `Storage` and create two new buckets:
+
+- `journal_covers`
+- `avatars`
+
+Ensure their RLS policies are configured to allow public reads and authenticated writes (or as per your security requirements).
+
+#### e. Deploy Supabase Edge Function
+
+The `process-new-entry` Edge Function is crucial for fetching metadata and managing `canonical_links`. You'll need to deploy this function to your Supabase project.
+
+1.  **Install Supabase CLI:**
+    ```bash
+    brew install supabase/supabase/supabase # macOS
+    # or follow instructions at https://supabase.com/docs/guides/cli
+    ```
+2.  **Login to Supabase CLI:**
+    ```bash
+    supabase login
+    ```
+3.  **Link your project:**
+    ```bash
+    supabase link --project-ref YOUR_SUPABASE_PROJECT_REF
+    ```
+    (You can find your project ref in your Supabase project URL, e.g., `abcdefg` in `https://abcdefg.supabase.co`)
+4.  **Deploy the Edge Function:**
+    ```bash
+    supabase functions deploy process-new-entry --no-verify-jwt --main supabase/functions/process-new-entry/index.ts
+    ```
+    _Note: `--no-verify-jwt` is used here for simplicity in development, but consider proper JWT verification in production._
+
+#### f. Create a Database Trigger for the Edge Function
+
+After deploying the function, create a database trigger to automatically invoke it when a new entry is inserted. Run this in your Supabase SQL Editor:
+
+```sql
+CREATE TRIGGER on_entry_created
+AFTER INSERT ON entries
+FOR EACH ROW EXECUTE FUNCTION supabase_functions.http_request(
+    'https://YOUR_SUPABASE_PROJECT_REF.supabase.co/functions/v1/process-new-entry',
+    'POST',
+    '{"Content-Type":"application/json"}',
+    '{}',
+    '1000'
+);
+```
+
+Replace `YOUR_SUPABASE_PROJECT_REF` with your actual Supabase project reference.
+
+### 4. Google Safe Browsing API Key
+
+Obtain a Google Safe Browsing API key from the [Google Cloud Console](https://console.cloud.google.com/apis/credentials). Enable the Safe Browsing API for your project and add the API key to your `.env.local` file.
+
+### 5. Run the Development Server
+
+```bash
+pnpm dev # or npm run dev or yarn dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+## Project Structure Overview
 
 ```
-biolink-app/
+link-journal/
+├── public/                 # Static assets
 ├── src/
-│   ├── app/
-│   │   ├── auth/
-│   │   │   ├── login/           # Separate login page
-│   │   │   ├── signup/          # Separate signup page
-│   │   │   └── callback/        # OAuth callback handler
-│   │   ├── dashboard/
-│   │   │   ├── components/      # Dashboard-specific components
-│   │   │   │   ├── tabs/        # Tab components (Links, Settings)
-│   │   │   │   ├── modals/      # Modal components
-│   │   │   │   └── ui/          # UI components
-│   │   │   └── page.tsx         # Main dashboard
-│   │   ├── [username]/          # Dynamic public profile pages
-│   │   ├── api/                 # API routes
-│   │   └── globals.css          # Global styles
-│   ├── components/
-│   │   ├── ui/                  # Reusable UI components
-│   │   └── icons.tsx            # Icon components
-│   ├── lib/                     # Utility functions and types
-│   └── utils/
-│       └── supabase/            # Supabase configuration
-├── supabase/
-│   └── fixed-schema.sql         # Complete database schema
-└── public/                      # Static assets
+│   ├── app/                # Next.js App Router routes and pages
+│   │   ├── (auth)/         # Authentication related pages (login, signup)
+│   │   ├── (main)/         # Main application pages (home, explore, journals, profile)
+│   │   ├── api/            # Next.js API routes (for metadata, safe browsing, etc.)
+│   │   ├── components/     # Reusable React components
+│   │   │   ├── ui/         # Shadcn UI components
+│   │   │   ├── auth/       # Auth specific components
+│   │   │   ├── common/     # General UI components (Navbar)
+│   │   │   ├── discovery/  # Explore page components
+│   │   │   ├── engagement/ # Like, Save, Report buttons/forms
+│   │   │   ├── journals/   # Journal specific components
+│   │   │   └── links/      # Link entry specific components
+│   │   ├── lib/            # Utility functions, Supabase clients, types, constants
+│   │   ├── styles/         # Global CSS
+│   │   └── middleware.ts   # Next.js middleware for auth protection
+├── supabase/               # Supabase related files (Edge Functions, migrations)
+├── .env.local.example      # Example environment variables
+├── next.config.js          # Next.js configuration
+├── package.json            # Project dependencies and scripts
+├── postcss.config.js       # PostCSS configuration for Tailwind
+├── tailwind.config.js      # Tailwind CSS configuration
+├── tsconfig.json           # TypeScript configuration
+└── README.md               # This file
 ```
 
-## 🗄️ Database Schema
+## Important Notes
 
-The application uses a comprehensive PostgreSQL schema with the following tables:
+- **Supabase RLS:** Ensure your Row Level Security policies are correctly configured in Supabase to prevent unauthorized data access.
+- **Error Handling:** The provided code includes basic error handling and `toast` notifications. Enhance these as needed for a production application.
+- **Image Optimization:** For production, consider using a dedicated image CDN (e.g., Cloudinary) for better performance and cost efficiency, especially for user-uploaded content and Open Graph images.
+- **Scalability:** For very high traffic, consider optimizing database queries, implementing caching, and potentially offloading more logic to Supabase Edge Functions or other serverless solutions.
+- **Testing:** Implement comprehensive unit, integration, and end-to-end tests for critical functionalities.
 
-### Core Tables
+## Contributing
 
-- **`profiles`** - User profiles with username, bio, avatar, and theme settings
-- **`links`** - Individual biolinks with URL, title, description, and positioning
-- **`collections`** - Link collections for organization with drag-and-drop support
-- **`link_clicks`** - Click tracking and analytics data
+Feel free to fork the repository and contribute! Pull requests are welcome.
 
-### Key Features
+## License
 
-- Row Level Security (RLS) policies for data protection
-- Foreign key relationships with proper cascading
-- Position-based ordering for drag-and-drop functionality
-- Optimized indexes for performance
-
-## 🚀 Setup Instructions
-
-### Prerequisites
-
-- Node.js 18+ and npm
-- Supabase account and project
-
-### 1. Clone and Install
-
-```bash
-git clone <repository-url>
-cd biolink-app
-npm install
-```
-
-### 2. Environment Configuration
-
-```bash
-# Copy the example environment file
-cp .env.local.example .env.local
-
-# Edit .env.local with your Supabase credentials:
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
-```
-
-### 3. Database Setup
-
-```bash
-# Apply the database schema to your Supabase project
-# Copy the contents of supabase/fixed-schema.sql
-# Run it in your Supabase SQL editor
-```
-
-### 4. Supabase Configuration
-
-#### Authentication Settings
-
-In your Supabase dashboard → Authentication → Settings:
-
-- ✅ Enable email signup
-- ✅ Disable email confirmations (for development)
-- ✅ Add redirect URLs:
-  - `http://localhost:3000/auth/callback`
-  - `https://yourdomain.com/auth/callback` (for production)
-
-#### Storage Setup
-
-In your Supabase dashboard → Storage:
-
-- Create a bucket named `avatars`
-- Set it to public for profile image access
-
-#### Google OAuth (Optional)
-
-In Authentication → Providers → Google:
-
-- Enable Google provider
-- Add your Google OAuth credentials
-
-### 5. Run Development Server
-
-```bash
-npm run dev
-```
-
-Visit `http://localhost:3000` to see your biolink app!
-
-## 🎨 Key Features Explained
-
-### Username Generation
-
-- Automatically extracts clean usernames from email addresses
-- `test@gmail.com` → `test` (instead of random characters)
-- Handles conflicts with numbered suffixes (`test1`, `test2`, etc.)
-
-### Drag-and-Drop System
-
-- Powered by @dnd-kit for accessibility and performance
-- Move links within collections or between collections
-- Reorder collections themselves
-- Visual drop zones and feedback
-
-### Theme System
-
-- Multiple color themes with consistent design
-- Real-time preview updates
-- Stored in user profiles for persistence
-
-### Mobile-First Design
-
-- Responsive layout that works on all devices
-- Phone-like preview panel for accurate mobile representation
-- Touch-friendly drag-and-drop on mobile devices
-
-## 🚀 Deployment
-
-### Vercel (Recommended)
-
-1. Connect your GitHub repository to Vercel
-2. Add environment variables in Vercel dashboard
-3. Update Supabase redirect URLs with your production domain
-4. Deploy!
-
-### Other Platforms
-
-The app works on any platform that supports Next.js:
-
-- Netlify
-- Railway
-- DigitalOcean App Platform
-- AWS Amplify
-
-## 🔧 Development
-
-### Available Scripts
-
-```bash
-npm run dev          # Start development server
-npm run build        # Build for production
-npm run start        # Start production server
-npm run lint         # Run ESLint
-npm run type-check   # Run TypeScript checks
-```
-
-### Code Organization
-
-- **Components**: Reusable UI components in `src/components/`
-- **Pages**: Next.js pages in `src/app/`
-- **Types**: TypeScript definitions in `src/lib/types.ts`
-- **Utils**: Helper functions in `src/utils/`
-- **Styles**: Tailwind classes with custom components
-
-## 📝 License
-
-This project is open source and available under the [MIT License](LICENSE).
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
+This project is open-source and available under the MIT License.
 
 ---
 
-Built with ❤️ using Next.js, Supabase, and modern web technologies.
+**Author:** Brian
